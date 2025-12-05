@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Web Optimizer Dashboard</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #007bff; /* Bleu pour les actions / Taille */
+            --success-color: #28a745; /* Vert pour le succès / Score */
+            --background-color: #f8f9fa;
+            --card-bg: white;
+            --border-color: #dee2e6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--background-color);
+            color: #343a40;
+        }
+
+        h1, h2, h3 {
+            color: #343a40;
+            margin-top: 0;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* --- Contrôles d'Analyse --- */
+        .analysis-controls {
+            display: flex;
+            align-items: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,.075);
+        }
+
+        #analysis-url {
+            flex-grow: 1;
+            padding: 10px 15px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            margin-right: 10px;
+            font-size: 16px;
+        }
+
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+
+        .btn-analyze {
+            background-color: var(--primary-color);
+            color: white;
+            margin-right: 10px;
+        }
+        .btn-analyze:hover { background-color: #0056b3; }
+
+        .btn-optimize {
+            background-color: var(--success-color);
+            color: white;
+        }
+        .btn-optimize:hover { background-color: #1e7e34; }
+
+
+        /* --- Cartes de Métriques --- */
+        .metric-cards {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            flex: 1;
+            padding: 20px;
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 0.5rem 1rem rgba(0,0,0,.15);
+        }
+
+        .card h3 {
+            font-size: 1em;
+            color: #6c757d;
+            margin-bottom: 10px;
+        }
+        .card p {
+            font-size: 2.5em;
+            font-weight: 700;
+            margin: 0;
+        }
+
+        .card-score p {
+            color: var(--success-color);
+        }
+
+
+        /* --- Tableau de Résultat d'Optimisation (Diff) --- */
+        #optimization-result {
+            margin-bottom: 30px;
+            padding: 20px;
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            border-radius: 8px;
+        }
+        #optimization-result h3 {
+            color: #155724;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background-color: white;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .data-table th, .data-table td {
+            padding: 12px;
+            border: 1px solid #f8f9fa;
+            text-align: left;
+        }
+        .data-table th {
+            background-color: #e2e6ea;
+            font-weight: 600;
+        }
+        .data-table tr:nth-child(even) {
+            background-color: #f8f9fa;
+        }
+        .data-table .gain-positive {
+            font-weight: bold;
+            color: var(--success-color);
+        }
+
+        .history-charts {
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .chart-container {
+            flex: 1;
+            padding: 20px;
+            background-color: var(--card-bg);
+            border-radius: 8px;
+            box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,.075);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🚀 Web Optimizer Dashboard</h1>
+
+    <div class="analysis-controls">
+        <input type="text" id="analysis-url" placeholder="Saisissez l'URL à analyser"
+               value="{{ latest_report.url if latest_report and latest_report.url else 'https://www.nuitdelinfo.com/' }}">
+
+        <button id="btn-analyze" class="btn btn-analyze" onclick="runNewAnalysis()">
+            Lancer Analyse
+        </button>
+
+        <button id="btn-optimize" class="btn btn-optimize" onclick="runOptimization()">
+            Lancer Optimisation Automatique & Rapport Diff
+        </button>
+    </div>
+
+    <div id="optimization-result">
+        </div>
+
+    {% set latest = latest_report %}
+    {% if latest %}
+    <h2 id="analysis-header">Dernier Rapport d'Analyse ({{ latest.timestamp[:10] }}T{{ latest.timestamp[11:19] }})</h2>
+
+    <div class="metric-cards">
+        <div class="card card-size">
+            <h3>Poids Total</h3>
+            <p id="metric-size">{{ latest.total_size_kb | round(2) }} KB</p>
+        </div>
+        <div class="card card-requests">
+            <h3>Nb. Requêtes</h3>
+            <p id="metric-requests">{{ latest.total_requests }}</p>
+        </div>
+        <div class="card card-score">
+            <h3>Score Lighthouse</h3>
+            <p id="metric-score">{{ latest.lighthouse_score | round(1) }} / 100</p>
+        </div>
+    </div>
+    {% else %}
+    <p>Aucun rapport trouvé. Veuillez lancer une analyse.</p>
+    {% endif %}
+
+    <h2>📊 Historique des Performances</h2>
+
+    <div class="history-charts">
+        <div class="chart-container">
+            <h3>Évolution du Score Lighthouse</h3>
+            <canvas id="scoreChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Évolution du Poids Total (KB)</h3>
+            <canvas id="sizeChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+
+    // Récupération des rapports passés par Flask
+    const reports = JSON.parse('{{ reports | tojson }}');
+
+    // Définition des couleurs en JavaScript pour Chart.js
+    const SUCCESS_COLOR = '#28a745';
+    const PRIMARY_COLOR = '#007bff';
+    const PRIMARY_COLOR_LIGHT = 'rgba(0, 123, 255, 0.5)'; // Pour la barre
+
+    function updateMetrics(report) {
+        // ... (Logique inchangée)
+        document.getElementById('metric-size').textContent = `${report.total_size_kb.toFixed(2)} KB`;
+        document.getElementById('metric-requests').textContent = report.total_requests;
+        document.getElementById('metric-score').textContent = `${report.lighthouse_score.toFixed(1)} / 100`;
+
+        const timestamp = report.timestamp.substring(0, 19).replace('T', '');
+        document.getElementById('analysis-header').textContent = `Dernier Rapport d'Analyse (${timestamp})`;
+    }
+
+
+    function runNewAnalysis() {
+        // ... (Logique inchangée)
+        const url = document.getElementById('analysis-url').value;
+        const analyzeButton = document.getElementById('btn-analyze');
+        const optimizationResultDiv = document.getElementById('optimization-result');
+
+        analyzeButton.textContent = 'Analyse en cours...';
+        analyzeButton.disabled = true;
+        optimizationResultDiv.innerHTML = '';
+
+        fetch(`/api/analyze?url=${encodeURIComponent(url)}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    window.location.reload();
+                } else {
+                    alert(`Erreur d'analyse : ${data.message}`);
+                }
+            })
+            .catch(error => {
+                console.error('Erreur:', error);
+                alert("Erreur réseau lors de l'analyse.");
+            })
+            .finally(() => {
+                analyzeButton.textContent = 'Lancer Analyse';
+                analyzeButton.disabled = false;
+            });
+    }
+
+
+    function runOptimization() {
+        const optButton = document.getElementById('btn-optimize');
+        const resultDiv = document.getElementById('optimization-result');
+        optButton.textContent = 'Optimisation en cours...';
+        optButton.disabled = true;
+        resultDiv.innerHTML = '';
+
+        fetch('/api/optimize')
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const before = data.before;
+                    const after = data.after;
+
+                    const gainSize = (before.total_size_kb - after.total_size_kb).toFixed(2);
+                    const gainScore = (after.lighthouse_score - before.lighthouse_score).toFixed(1);
+
+                    resultDiv.innerHTML = `
+                        <h3>✅ Plan d'Amélioration (Simulé)</h3>
+                        <p>Optimisations simulées : ${after.optimizations}</p>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Métrique</th>
+                                    <th>Avant</th>
+                                    <th>Après</th>
+                                    <th>Gain</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Poids Total</td>
+                                    <td>${before.total_size_kb.toFixed(2)} KB</td>
+                                    <td>${after.total_size_kb.toFixed(2)} KB</td>
+                                    <td class="gain-positive" style="color: ${gainSize > 0 ? SUCCESS_COLOR : 'red'};">-${gainSize} KB</td>
+                                </tr>
+                                <tr>
+                                    <td>Score Lighthouse</td>
+                                    <td>${before.lighthouse_score.toFixed(1)} / 100</td>
+                                    <td>${after.lighthouse_score.toFixed(1)} / 100</td>
+                                    <td class="gain-positive" style="color: ${gainScore > 0 ? SUCCESS_COLOR : 'red'};">+${gainScore} pts</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    `;
+
+                    updateMetrics(after);
+
+                } else {
+                    resultDiv.innerHTML = `<p style="color: red;">❌ Échec de l'optimisation : ${data.message}</p>`;
+                }
+            })
+            .catch(error => {
+                console.error('Erreur:', error);
+                resultDiv.innerHTML = `<p style="color: red;">❌ Erreur réseau lors de l'optimisation.</p>`;
+            })
+            .finally(() => {
+                optButton.textContent = 'Lancer Optimisation Automatique & Rapport Diff';
+                optButton.disabled = false;
+            });
+    }
+
+    // --- 2. LOGIQUE CHART.JS (Utilisation des variables JS) ---
+    function initCharts() {
+        if (reports.length === 0) return;
+
+        const sortedReports = [...reports].reverse();
+
+        const labels = sortedReports.map(r => {
+            const date = r.timestamp.substring(5, 10).replace('-', '/');
+            const time = r.timestamp.substring(11, 16);
+            const marker = r.hasOwnProperty('optimizations') ? ' (Opt.)' : '';
+            return `${date} ${time}${marker}`;
+        });
+        const scores = sortedReports.map(r => r.lighthouse_score);
+        const sizes = sortedReports.map(r => r.total_size_kb);
+
+        // --- Graphique de Score (Vert) ---
+        new Chart(document.getElementById('scoreChart'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Score Lighthouse',
+                    data: scores,
+                    borderColor: SUCCESS_COLOR, // Utilisation de SUCCESS_COLOR
+                    backgroundColor: 'rgba(40, 167, 69, 0.1)', // Vert clair
+                    tension: 0.2,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        min: 50,
+                        max: 100,
+                        title: {
+                            display: true,
+                            text: 'Score (/100)'
+                        }
+                    }
+                }
+            }
+        });
+
+        // --- Graphique de Taille (Bleu) ---
+        new Chart(document.getElementById('sizeChart'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Poids Total (KB)',
+                    data: sizes,
+                    backgroundColor: PRIMARY_COLOR, // Utilisation de PRIMARY_COLOR
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Taille (KB)'
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 3. Appel de la fonction de dessin des graphiques au chargement de la page
+    window.onload = initCharts;
+
+    </script>
+</div>
+</body>
+</html>
